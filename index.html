@@ -836,7 +836,7 @@ const N={playing:false};
 const ls=(k,v)=>{try{if(v===undefined)return localStorage[k];if(v===null)localStorage.removeItem(k);else localStorage[k]=v}catch(e){}};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let ws=null,me=null,room=null,chat=[],view='home',msg='',queue=[],keep=null,press=0,sent='',ptab=0,form=null;
-const BUILD='6c2ab825051f';
+const BUILD='dbf434ce871c';
 const send=o=>{if(ws&&ws.readyState==1)ws.send(JSON.stringify(o))};
 const css=document.createElement('style');css.textContent=`
 .net input[type=text]{font:24px sans-serif;padding:7px 10px;border-radius:8px;border:3px solid #b98cff;background:#fff;color:#1a0840;width:330px}
@@ -932,13 +932,14 @@ function hostParty(u,cfg,tries=0){quit();const code=String(crypto.getRandomValue
 function joinParty(u,code){quit();msg='Looking for party '+code+'...';render();
  const pc=new RTCPeerConnection({iceServers:ICE()}),dc=pc.createDataChannel('game');let sig=null,closed=false,seen=performance.now(),watch=0;
  const link={get readyState(){return dc.readyState=='open'?1:0},send:t=>dc.send(t),close(){closed=true;clearTimeout(timer);clearInterval(watch);sig&&sig.close();pc.close()}};ws=link;
- const fail=text=>{if(ws!==link)return link.close();link.close();down(text)};
+ let step=1;const routes=d=>d?[...new Set((d.sdp.match(/ typ \w+/g)||[]).map(x=>x.slice(5)))].join('+')||'none':'-';
+ const fail=text=>{if(ws!==link)return link.close();const info=' [code '+step+' / me '+routes(pc.localDescription)+' / host '+routes(pc.remoteDescription)+' / '+pc.iceConnectionState+']';link.close();down(text+info)};
  const timer=setTimeout(()=>fail('Could not connect. Check the code, or try another network (some school or phone networks block this).'),25000);
  dc.onopen=()=>{clearTimeout(timer);sig&&sig.close();seen=performance.now();watch=setInterval(()=>{if(performance.now()-seen>20000)fail();else dc.readyState=='open'&&dc.send('{"t":"ping"}')},3000);send({t:'hello',u,build:BUILD});me={u}};
  dc.onmessage=e=>{seen=performance.now();deliver(link,e.data)};dc.onclose=()=>{if(!closed)fail()};
  sig=signal('gangsbash-guest-'+rnd36(10),rnd36(12),async m=>{
-   if(m.type=='OPEN'){await pc.setLocalDescription(await pc.createOffer());await gathered(pc);if(!closed&&sig.readyState==1)sig.send(JSON.stringify({type:'OFFER',dst:PID(code),payload:pc.localDescription}))}
-   if(m.type=='ANSWER')try{await pc.setRemoteDescription(m.payload)}catch(e){fail('Could not connect.')}
+   if(m.type=='OPEN'){step=2;await pc.setLocalDescription(await pc.createOffer());await gathered(pc);if(!closed&&sig.readyState==1)sig.send(JSON.stringify({type:'OFFER',dst:PID(code),payload:pc.localDescription}))}
+   if(m.type=='ANSWER')try{step=3;await pc.setRemoteDescription(m.payload)}catch(e){fail('Could not connect.')}
    if(m.type=='EXPIRE')fail('No party has the code '+code+'. Check it with your friend.')},
   ()=>{if(!closed&&dc.readyState!='open'&&!pc.remoteDescription)fail('Could not reach the connection service. Check your internet and try again.')})}
 
