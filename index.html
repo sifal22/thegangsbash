@@ -836,7 +836,7 @@ const N={playing:false};
 const ls=(k,v)=>{try{if(v===undefined)return localStorage[k];if(v===null)localStorage.removeItem(k);else localStorage[k]=v}catch(e){}};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let ws=null,me=null,room=null,chat=[],view='home',msg='',queue=[],keep=null,press=0,sent='',ptab=0,form=null;
-const BUILD='036b17ee71b8';
+const BUILD='8487a504fcf3';
 const send=o=>{if(ws&&ws.readyState==1)ws.send(JSON.stringify(o))};
 const css=document.createElement('style');css.textContent=`
 .net input[type=text]{font:24px sans-serif;padding:7px 10px;border-radius:8px;border:3px solid #b98cff;background:#fff;color:#1a0840;width:330px}
@@ -910,7 +910,7 @@ function makeHub(){const clients=new Set();let r=null;
   close(){stop();for(const c of clients)if(!c.local)c.close();clients.clear();r=null}}}
 
 /* ---------- links: behaves like a socket whether this device is the creator or a friend ---------- */
-function down(text){const was=room;ws=null;me=null;room=null;chat=[];if(N.playing)stopMatch();view='home';msg=text||(was?'Connection to the party was lost.':'');render()}
+function lost(text){const was=room;ws=null;me=null;room=null;chat=[];if(N.playing)stopMatch();view='home';msg=text||(was?'Connection to the party was lost.':'');render()}
 function quit(){const l=ws;if(!l)return;send({t:'leave'});ws=null;me=null;room=null;chat=[];setTimeout(()=>l.close(),300)}
 const deliver=(link,text)=>{if(ws!==link)return;let m;try{m=JSON.parse(text)}catch(e){return}on(m)};
 function hostParty(u,cfg,tries=0){quit();const code=String(crypto.getRandomValues(new Uint32Array(1))[0]%10000).padStart(4,'0'),token=rnd36(12),hub=makeHub(),peers=new Set();let sig=null,open=false,closed=false;
@@ -930,13 +930,13 @@ function hostParty(u,cfg,tries=0){quit();const code=String(crypto.getRandomValue
      hub.add(c);dc.onmessage=ev=>{seen=performance.now();if(typeof ev.data!='string'||ev.data.length>20000)return;let x;try{x=JSON.parse(ev.data)}catch(z){return}if(x&&x.t!='ping')hub.handle(c,x)};dc.onclose=drop;
      pc.addEventListener('connectionstatechange',()=>{if(/failed|closed/.test(pc.connectionState))drop()})};
     try{await pc.setRemoteDescription(m.payload.sdp);await pc.setLocalDescription(await pc.createAnswer());await gathered(pc);sig.send(JSON.stringify({type:'ANSWER',dst:m.src,payload:wrap(pc.localDescription,m.payload.connectionId)}))}catch(e){peers.delete(pc);pc.close()}}},
-  ()=>{if(closed)return;if(!open){ws=null;return down('Could not reach the connection service. Check your internet and try again.')}setTimeout(()=>{if(!closed)listen()},3000)})};
+  ()=>{if(closed)return;if(!open){ws=null;return lost('Could not reach the connection service. Check your internet and try again.')}setTimeout(()=>{if(!closed)listen()},3000)})};
  listen()}
 function joinParty(u,code){quit();msg='Looking for party '+code+'...';render();
  const pc=new RTCPeerConnection({iceServers:ICE()}),dc=pc.createDataChannel('game');let sig=null,closed=false,seen=performance.now(),watch=0;
  const link={get readyState(){return dc.readyState=='open'?1:0},send:t=>dc.send(t),close(){closed=true;clearTimeout(timer);clearInterval(watch);sig&&sig.close();pc.close()}};ws=link;
  let step=1;const routes=d=>d?[...new Set((d.sdp.match(/ typ \w+/g)||[]).map(x=>x.slice(5)))].join('+')||'none':'-';
- const fail=text=>{if(ws!==link)return link.close();const info=' [code '+step+' / me '+routes(pc.localDescription)+' / host '+routes(pc.remoteDescription)+' / '+pc.iceConnectionState+']';link.close();down(text+info)};
+ const fail=text=>{if(ws!==link)return link.close();const info=' [code '+step+' / me '+routes(pc.localDescription)+' / host '+routes(pc.remoteDescription)+' / '+pc.iceConnectionState+']';link.close();lost(text+info)};
  const timer=setTimeout(()=>fail('Could not connect. Check the code, or try another network (some school or phone networks block this).'),25000);
  dc.onopen=()=>{clearTimeout(timer);sig&&sig.close();seen=performance.now();watch=setInterval(()=>{if(performance.now()-seen>20000)fail();else dc.readyState=='open'&&dc.send('{"t":"ping"}')},3000);send({t:'hello',u,build:BUILD});me={u}};
  dc.onmessage=e=>{seen=performance.now();deliver(link,e.data)};dc.onclose=()=>{if(!closed)fail()};
@@ -949,8 +949,8 @@ function joinParty(u,code){quit();msg='Looking for party '+code+'...';render();
 /* ---------- messages from the party ---------- */
 function on(m){
  if(m.t=='hello'){send({t:'join'});return}
- if(m.t=='err'){if(m.end){const l=ws;ws=null;me=null;l&&l.close();return down(m.m)}msg=m.m;if(state=='net')render();else pop(m.m);return}
- if(m.t=='room'){const had=room;room=m.room;if(!room){const l=ws;ws=null;me=null;l&&l.close();return down(m.m)}if(!had){view='lobby';msg='';chat=room.chat||[]}if(state=='net'&&view!='edit')render();return}
+ if(m.t=='err'){if(m.end){const l=ws;ws=null;me=null;l&&l.close();return lost(m.m)}msg=m.m;if(state=='net')render();else pop(m.m);return}
+ if(m.t=='room'){const had=room;room=m.room;if(!room){const l=ws;ws=null;me=null;l&&l.close();return lost(m.m)}if(!had){view='lobby';msg='';chat=room.chat||[]}if(state=='net'&&view!='edit')render();return}
  if(m.t=='chat'){chat.push(m);chat=chat.slice(-60);const el=$('#chatlog');if(el){el.insertAdjacentHTML('beforeend',chatLine(m));el.scrollTop=el.scrollHeight}return}
  if(m.t=='joinReq')return pop(m.u+' wants to join your party.',[['Accept',()=>send({t:'answer',u:m.u,ok:true})],['No',()=>send({t:'answer',u:m.u,ok:false})]]);
  if(m.t=='note'){msg=m.m;if(state=='net')render();return}
